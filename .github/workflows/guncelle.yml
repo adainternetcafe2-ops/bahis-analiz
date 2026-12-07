@@ -1,0 +1,42 @@
+name: Sayfayı güncelle
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: guncelle
+  cancel-in-progress: false
+jobs:
+  guncelle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Arşiv önbelleği (Matches.csv)
+        uses: actions/cache@v4
+        with:
+          path: data/Matches.csv
+          key: matches-v1
+      - name: Pinnacle anahtarı (varsa)
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        run: |
+          if [ -n "$ODDS_API_KEY" ]; then printf "%s" "$ODDS_API_KEY" > data/odds_api_key.txt; fi
+      - run: python gunluk.py --cikti docs/index.html
+      - name: Kaydet
+        run: |
+          rm -f data/odds_api_key.txt
+          git config user.name "bahis-analiz-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/index.html data/gecmis_maclar.json
+          [ -f data/pinnacle_cache.json ] && git add data/pinnacle_cache.json
+          git diff --cached --quiet || git commit -m "Güncelleme $(date -u +%FT%H:%M)"
+          git pull --rebase -q || true
+          git push
