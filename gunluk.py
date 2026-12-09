@@ -230,6 +230,7 @@ Pinnacle sadece büyük liglerde var ve ücretsiz kredi sınırı yüzünden her
   <span class="kucuk" id="sayac"></span>
 </div>
 <p class="ozet" id="ozet"></p>
+<div class="defter" id="degerKutu"></div>
 <details class="defter" id="defter"><summary>Bahis defterim <span class="kucuk" id="defterOzet"></span></summary>
 <p class="kucuk">Oynadığınız bahisi maçın satırındaki <b>+ Bahis</b> ile kaydedin; maç bitince sonuç kendiliğinden işlenir. Kayıtlar bu bilgisayarın bu tarayıcısında tutulur — arada bir <b>Yedekle</b> ile dosyaya alın.</p>
 <div class="rakam" id="defterRakam"></div>
@@ -288,6 +289,33 @@ function skorHucre(m) {
   const tik = k.sonuc ? (k.sonuc === m.en_olasi ? '<span class="tik ok" title="En olası taraf kazandı">✓</span>' : '<span class="tik no" title="En olası taraf kazanamadı">✗</span>') : "";
   return `<span class="skor">${k.ms[0]}-${k.ms[1]}</span>${tik}<span class="ust">${iy}</span>`;
 }
+// ---- Bugünün DEĞER maçları kutusu + etiketin geçmiş karnesi ----
+function degerKutuCiz() {
+  const simdi = Date.now() / 1000, SI = {"1": 0, "X": 1, "0": 1, "2": 2};
+  const yaklasan = MACLAR.filter(m => m.pin && m.ts > simdi - 60 && !(m.skor && m.skor.bitti));
+  const sinyal = [];
+  for (const m of yaklasan) degerler(m).forEach((d, i) => { if (d >= 1) sinyal.push({m, i, d}); });
+  sinyal.sort((a, b) => a.m.ts - b.m.ts);
+  let n = 0, tut = 0, kz = 0;
+  for (const m of MACLAR) {
+    if (!m.pin || !m.skor || !m.skor.bitti || !(m.skor.sonuc in SI)) continue;
+    degerler(m).forEach((d, i) => { if (d >= 1) { n++; if (SI[m.skor.sonuc] === i) { tut++; kz += m.ms[i] - 1; } else kz -= 1; } });
+  }
+  const karne = n ? `DEĞER etiketinin geçmişi (son 30 gün): ${n} seçim, ${tut} tuttu, 1'er birim oynansaydı net ${kz >= 0 ? "+" : ""}${kz.toFixed(2)} birim (getiri ${kz >= 0 ? "+" : ""}%${(kz / n * 100).toFixed(1)}).${n < 100 ? " Örnek çok küçük; bu sonuç büyük ölçüde şans olabilir." : ""}`
+    : "DEĞER etiketinin henüz sonuçlanmış bir geçmişi yok.";
+  const satirlar = sinyal.map(({m, i, d}) => `<tr>
+    <td>${saatYaz(m.ts)}</td><td>${esc(m.ev)} – ${esc(m.dep)}<span class="ust">${esc(m.lig)}</span></td>
+    <td><b>MS ${"1X2"[i]}</b></td><td class="sag">${m.ms[i].toFixed(2)}</td><td class="sag">${(1 / m.pin.adil[i]).toFixed(2)}</td>
+    <td class="sag poz"><b>+%${((d - 1) * 100).toFixed(1)}</b></td><td><button class="btn" data-bahis="${m.id}" data-sec="${"1X2"[i]}">+ Bahis</button></td></tr>`).join("");
+  document.getElementById("degerKutu").innerHTML = `<b>Bugünün DEĞER maçları</b>
+    <p class="kucuk">İddaa oranının Pinnacle'ın adil oranından yüksek olduğu seçimler. Pinnacle'la karşılaştırılabilen yaklaşan maç: ${yaklasan.length}. Oranlar değişir; oynamadan önce İddaa'daki güncel oranı kontrol edin.</p>
+    ${sinyal.length ? `<div class="tablo"><table><thead><tr><th>Saat</th><th>Maç</th><th>Seçim</th><th class="sag">İddaa</th><th class="sag">Adil oran</th><th class="sag">Fark</th><th></th></tr></thead><tbody>${satirlar}</tbody></table></div>`
+      : '<p>Şu an DEĞER çıkan maç yok.</p>'}
+    <p class="kucuk">${karne}</p>`;
+}
+function saatYaz(ts) {
+  return new Date(ts * 1000).toLocaleString("tr", {timeZone: "Europe/Istanbul", weekday: "short", hour: "2-digit", minute: "2-digit"});
+}
 // ---- Bahis defteri (bu tarayıcıda saklanır) ----
 const DK = "bahis-defteri";
 let defter = [];
@@ -345,7 +373,8 @@ document.addEventListener("click", e => {
     document.getElementById("formMac").textContent = formMac.ev + " – " + formMac.dep;
     const sel = document.getElementById("fSec");
     sel.innerHTML = SECIMLER(formMac).map(([s, o]) => `<option value="${esc(s)}" data-oran="${o}">${esc(s)} (${o.toFixed(2)})</option>`).join("");
-    const oranYaz = () => document.getElementById("fOran").value = sel.selectedOptions[0].dataset.oran;
+    const oranYaz = () => document.getElementById("fOran").value = (+sel.selectedOptions[0].dataset.oran).toFixed(2);
+    if (ac.dataset.sec) sel.value = ac.dataset.sec;
     sel.onchange = oranYaz; oranYaz();
     try { document.getElementById("fTutar").value = localStorage.getItem("son-tutar") || ""; } catch (x) {}
     document.getElementById("form").hidden = false;
@@ -418,7 +447,7 @@ function ciz() {
 }
 document.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { gun = b.dataset.gun; try { sessionStorage.setItem("gun", gun); } catch (e) {} ciz(); });
 ["ara", "mbs", "sirala", "sadecepin", "enaz"].forEach(id => document.getElementById(id).addEventListener("input", ciz));
-sonuclandir(); defterCiz();
+sonuclandir(); defterCiz(); degerKutuCiz();
 ciz();
 </script></body></html>"""
 
